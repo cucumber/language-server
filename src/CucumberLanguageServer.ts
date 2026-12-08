@@ -142,7 +142,13 @@ export class CucumberLanguageServer {
       if (params.capabilities.workspace?.configuration) {
         connection.onDidChangeConfiguration((params) => {
           this.connection.console.info(`Client sent workspace/configuration`)
-          this.reindex(<Settings>params.settings).catch((err) => {
+          const settings = parsePushedSettings(params.settings)
+          if (!settings) {
+            this.connection.console.info(
+              `Pushed settings not usable, requesting workspace/configuration`
+            )
+          }
+          this.reindex(settings).catch((err) => {
             connection.console.error(`Failed to reindex: ${err.message}`)
           })
         })
@@ -397,14 +403,7 @@ export class CucumberLanguageServer {
         ],
       })
       if (config && config.length === 1) {
-        const settings: Partial<Settings> | null = config[0]
-
-        return {
-          features: getArray(settings?.features, defaultSettings.features),
-          glue: getArray(settings?.glue, defaultSettings.glue),
-          parameterTypes: getArray(settings?.parameterTypes, defaultSettings.parameterTypes),
-          snippetTemplates: settings?.snippetTemplates || {},
-        }
+        return toSettings(config[0])
       } else {
         this.connection.console.error(
           `The client responded with a config we cannot process: ${JSON.stringify(config, null, 2)}`
@@ -494,6 +493,35 @@ export class CucumberLanguageServer {
 
     // TODO: Send WorkDoneProgressEnd notification
   }
+}
+
+const settingsKeys: readonly (keyof Settings)[] = [
+  'features',
+  'glue',
+  'parameterTypes',
+  'snippetTemplates',
+]
+
+// Some clients (e.g. Zed) push the whole workspace configuration, keyed by section
+function parsePushedSettings(pushed: unknown): Settings | undefined {
+  const candidate = isObject(pushed) && isObject(pushed.cucumber) ? pushed.cucumber : pushed
+  if (!isObject(candidate) || !settingsKeys.some((key) => key in candidate)) {
+    return undefined
+  }
+  return toSettings(candidate)
+}
+
+function toSettings(settings: Partial<Settings> | null | undefined): Settings {
+  return {
+    features: getArray(settings?.features, defaultSettings.features),
+    glue: getArray(settings?.glue, defaultSettings.glue),
+    parameterTypes: getArray(settings?.parameterTypes, defaultSettings.parameterTypes),
+    snippetTemplates: isObject(settings?.snippetTemplates) ? settings.snippetTemplates : {},
+  }
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function getArray<T>(arr: readonly T[] | undefined | null, defaultArr: readonly T[]): readonly T[] {

@@ -3,6 +3,7 @@ import { Duplex } from 'node:stream'
 import { WasmParserAdapter } from '@cucumber/language-service/wasm'
 import { NullLogger, StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node'
 import {
+  ConfigurationRequest,
   type Connection,
   createProtocolConnection,
   DidChangeConfigurationNotification,
@@ -229,6 +230,85 @@ describe('CucumberLanguageServer', () => {
         })) as CompletionItem[]
 
         assert.deepStrictEqual(completionItems.map((item) => item.label).sort(), [
+          'I have {int} cjs cukes',
+          'I have {int} cts cukes',
+          'I have {int} mjs cukes',
+          'I have {int} mts cukes',
+        ])
+      })
+    })
+  })
+
+  describe('workspace/didChangeConfiguration', () => {
+    async function pushSettingsAndGetCompletionLabels(settings: unknown): Promise<string[]> {
+      await clientConnection.sendNotification(DidChangeConfigurationNotification.type, {
+        settings,
+      })
+
+      // TODO: Wait for a WorkDoneProgressEnd notification instead
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+
+      documents.get = () =>
+        TextDocument.create(
+          'testdoc',
+          'gherkin',
+          1,
+          `Feature: Hello
+  Scenario: World
+    Given I have
+    `
+        )
+      const completionItems = (await clientConnection.sendRequest(CompletionRequest.type, {
+        textDocument: {
+          uri: 'features/test.feature',
+        },
+        position: {
+          line: 2,
+          character: 16,
+        },
+      })) as CompletionItem[] | null
+      return (completionItems ?? []).map((item) => item.label).sort()
+    }
+
+    it('uses settings nested under the cucumber section', async () => {
+      const labels = await pushSettingsAndGetCompletionLabels({
+        cucumber: {
+          features: ['testdata/gherkin/*.feature'],
+          glue: ['testdata/javascript/*.js'],
+        },
+      })
+
+      assert.deepStrictEqual(labels, ['I have {int} cukes'])
+    })
+
+    it('pulls settings when the pushed settings are empty', async () => {
+      clientConnection.onRequest(ConfigurationRequest.type, () => [
+        {
+          features: ['testdata/gherkin/*.feature'],
+          glue: ['testdata/javascript/*.js'],
+        },
+      ])
+
+      const labels = await pushSettingsAndGetCompletionLabels({})
+
+      assert.deepStrictEqual(labels, ['I have {int} cukes'])
+    })
+
+    describe('with partial settings', () => {
+      before(() => {
+        rootPath = `${process.cwd()}/testdata/default-globs`
+      })
+
+      after(() => {
+        rootPath = process.cwd()
+      })
+
+      it('uses defaults for settings missing from the push', async () => {
+        const labels = await pushSettingsAndGetCompletionLabels({
+          features: ['features/**/*.feature'],
+        })
+
+        assert.deepStrictEqual(labels, [
           'I have {int} cjs cukes',
           'I have {int} cts cukes',
           'I have {int} mjs cukes',
