@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 ### Added
 - Add Kotlin support ([#140](https://github.com/cucumber/language-server/pull/140))
 
+### Fixed
+- Handle pushed settings that are nested under `cucumber`, partial or empty ([#165](https://github.com/cucumber/language-server/pull/165))
+
 ## [2.0.0] - 2026-11-05
 ### Added
 - Support Scala step definitions, found in `src/test/**/*.scala` by default
