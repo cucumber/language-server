@@ -142,13 +142,7 @@ export class CucumberLanguageServer {
       if (params.capabilities.workspace?.configuration) {
         connection.onDidChangeConfiguration((params) => {
           this.connection.console.info(`Client sent workspace/configuration`)
-          const settings = parsePushedSettings(params.settings)
-          if (!settings) {
-            this.connection.console.info(
-              `Pushed settings not usable, requesting workspace/configuration`
-            )
-          }
-          this.reindex(settings).catch((err) => {
+          this.reindex(parsePushedSettings(params.settings)).catch((err) => {
             connection.console.error(`Failed to reindex: ${err.message}`)
           })
         })
